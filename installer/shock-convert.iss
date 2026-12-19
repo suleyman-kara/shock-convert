@@ -1,8 +1,8 @@
-; Inno Setup betiği. Derleme: iscc /DAppVersion=0.1.0 installer\shock-convert.iss
+; Inno Setup betiği. Derleme: iscc /DAppVersion=1.0.0 installer\shock-convert.iss
 ; Önce `cargo build --release` çalıştırılmış olmalı.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "1.0.0"
 #endif
 
 [Setup]
@@ -32,7 +32,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Source: "..\target\release\shock-convert.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
-; Eski sürümlerden kalan PDF bileşenleri (PDF desteği kaldırıldı).
+; Eski sürümlerden kalan PDF bileşenleri (birleştirme için PDFium gerekmez).
 Type: files; Name: "{app}\pdfium.dll"
 Type: filesandordirs; Name: "{app}\licenses\pdfium"
 ; Türkçe kurulumların eski Başlat menüsü kısayolu (arayüz artık yalnızca İngilizce).
