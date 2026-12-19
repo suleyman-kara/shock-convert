@@ -41,11 +41,30 @@ pub fn init_console() {
 }
 
 pub fn notify(title: &str, text: &str) {
-    use winrt_notification::Toast;
-    let _ = Toast::new(Toast::POWERSHELL_APP_ID)
-        .title(title)
-        .text1(text)
-        .show();
+    if let Err(error) = show_notification(title, text) {
+        crate::log::line(&format!("Notification failed: {error}"));
+    }
+}
+
+fn show_notification(title: &str, text: &str) -> ::windows::core::Result<()> {
+    use ::windows::UI::Notifications::{
+        ToastNotification, ToastNotificationManager, ToastTemplateType,
+    };
+    use ::windows::core::HSTRING;
+
+    // Keep the same registered app ID for portable installations.
+    let app = HSTRING::from(
+        r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe",
+    );
+    let doc = ToastNotificationManager::GetTemplateContent(ToastTemplateType::ToastText02)?;
+    let fields = doc.GetElementsByTagName(&HSTRING::from("text"))?;
+    for (index, value) in [title, text].iter().enumerate() {
+        fields
+            .Item(index as u32)?
+            .SetInnerText(&HSTRING::from(*value))?;
+    }
+    let toast = ToastNotification::CreateToastNotification(&doc)?;
+    ToastNotificationManager::CreateToastNotifierWithId(&app)?.Show(&toast)
 }
 
 fn hkcu() -> RegKey {
@@ -72,6 +91,7 @@ pub fn register(exe: &Path, entries: &[Entry]) -> Result<(), String> {
         .iter()
         .flat_map(|e| e.input_exts.iter().map(String::as_str))
         .collect();
+    exts.push("pdf");
     exts.sort_unstable();
     exts.dedup();
 
@@ -105,7 +125,16 @@ pub fn register(exe: &Path, entries: &[Entry]) -> Result<(), String> {
         // Alt menünün sonunda, ayırıcıdan sonra: özel dönüştürme ve ayarlar penceresi.
         // "zy"/"zz" anahtarları sıralamada sona düşer.
         for (key, label, args, separator) in [
-            ("zy-custom", "Custom convert…", "shell-custom \"%1\"", true),
+            if ext == "pdf" {
+                (
+                    "zy-combine",
+                    "Combine PDFs…",
+                    "shell-combine \"%1\"",
+                    entries.iter().any(|e| e.accepts(ext)),
+                )
+            } else {
+                ("zy-custom", "Custom convert…", "shell-custom \"%1\"", true)
+            },
             ("zz-settings", "Settings…", "settings", false),
         ] {
             let (item, _) = hkcu()

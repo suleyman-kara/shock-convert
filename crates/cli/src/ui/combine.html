@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combine PDFs</title>
+<style>
+:root {
+  --bg: #f4f6fc; --panel: #ffffff; --text: #111936; --muted: #535f79; --line: #dfe3e8;
+  --accent: #2648f5; --accent-text: #ffffff; --accent-soft: #eaf0ff; --ok: #2b8a3e; --warn: #b35c00;
+  --bad: #c92a2a; --field: #ffffff; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.05);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1429; --panel: #161f38; --text: #e7e9ec; --muted: #9aa3ae; --line: #303d5d;
+    --accent: #91aaff; --accent-text: #0e1429; --accent-soft: #202e53; --ok: #69db7c; --warn: #ffb35c;
+    --bad: #ff8787; --field: #11182f; --shadow: none; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+body { display:flex; flex-direction:column; padding:22px; gap:12px; min-height:390px }
+header,footer,.row { display:flex; align-items:center; gap:8px }
+h1 { font-size:21px; margin:0; flex:1 }
+small,#dir,#summary { color:var(--muted) }
+button,input { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:7px 12px }
+button { cursor:pointer; white-space:nowrap }
+button:hover:enabled,.over { background:var(--accent-soft); color:var(--accent) }
+button:disabled { opacity:.48; cursor:default }
+#start { background:var(--accent); color:var(--accent-text); font-weight:600 }
+#list { flex:1; min-height:90px; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow) }
+.row { padding:10px; border-bottom:1px solid var(--line); cursor:grab }
+.row button { padding:3px 8px }
+.row strong,#status { flex:1; min-width:0; overflow-wrap:anywhere }
+#dir { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#name,progress { width:100% }
+input,progress { accent-color:var(--accent) }
+.options { display:flex; flex-wrap:wrap; gap:8px 22px }
+.options label,#signed label { display:flex; align-items:center; gap:6px; cursor:pointer }
+#signed { padding:10px 12px; background:var(--accent-soft); border-radius:8px }
+#signed small { display:block; margin:4px 0 0 24px }
+.bad { color:var(--bad) }
+[hidden] { display:none }
+header .logo svg { display:block; width:32px; height:32px }
+header h1 { font-weight:700; letter-spacing:-.035em }
+button { transition:background-color .14s }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+</style>
+</head>
+<body>
+<header><div class="logo" aria-hidden="true"><!--icon--></div><h1>Combine PDFs</h1><button id="add">+ Add files</button></header>
+<div id="summary">Reading PDFs…</div>
+<div id="list" role="list" aria-label="PDF order"></div>
+<div class="options">
+<label><input type="checkbox" id="bookmarks" checked> Preserve bookmarks</label>
+<label><input type="checkbox" id="forms" checked> Preserve editable forms</label>
+</div>
+<div hidden id="signed">
+<label><input type="checkbox" id="attach" checked> Attach original signed PDFs</label>
+<small>The combined PDF is unsigned. Attaching full originals increases file size and includes their metadata. Signatures are not verified.</small>
+</div>
+<label>Output filename<input id="name" value="Combined.pdf"></label>
+<div id="dir"></div>
+<progress hidden id="progress"></progress>
+<footer><div role="status" id="status"></div>
+<button id="reveal" hidden>Show in folder</button>
+<button id="cancel" hidden>Cancel</button>
+<button id="start" disabled>Combine PDFs</button></footer>
+<script>
+const $ = id => document.getElementById(id);
+const token = new URLSearchParams(location.search).get("t");
+async function api(route,data) {
+  const response = await fetch("/api/"+route, {
+    method:data ? "POST":"GET", headers:{"X-Token":token}, body:JSON.stringify(data)
+  });
+  if (!response.ok) throw Error("Connection lost.");
+  const result = await response.json();
+  if (result.error) throw Error(result.error);
+  return result;
+}
+let files=[], busy=false, drag;
+function message(text,bad=false) {
+  $("status").textContent=text;
+  $("status").classList.toggle("bad",bad);
+}
+function update() {
+  $("add").disabled=$("name").disabled=busy;
+  $("signed").hidden=!files.some(f=>f.signed);
+  for (const id of ["bookmarks","forms","attach"]) $(id).disabled=busy;
+  $("start").disabled=busy || files.length<2 || files.some(f=>f.error);
+  $("summary").textContent=files.length+" files · "+files.reduce((n,f)=>n+f.pages,0)+" pages · Drag to reorder";
+  $("list").replaceChildren();
+  files.forEach((file,i)=>{
+    const row=document.createElement("div");
+    row.className="row";
+    row.setAttribute("role","listitem");
+    row.draggable=!busy;
+    row.title=file.path;
+    row.ondragstart=()=>{drag=i};
+    row.ondragend=()=>{drag=undefined};
+    row.ondragover=e=>{e.preventDefault();row.classList.add("over")};
+    row.ondragleave=()=>row.classList.remove("over");
+    row.ondrop=e=>{e.preventDefault();if(drag!==undefined && !busy) move(drag,i)};
+    const name=document.createElement("strong"), pages=document.createElement("small");
+    name.textContent=file.name+(file.signed?" · Signature detected":"");
+    pages.textContent=file.error || file.pages+(file.pages===1?" page":" pages");
+    if(file.error) pages.className="bad";
+    row.append("⠿  "+(i+1),name,pages);
+    for (const [text,title,offset] of [["↑","Move up",-1],["↓","Move down",1],["×","Remove",0]]) {
+      const button=document.createElement("button");
+      button.textContent=text;
+      button.title=title;
+      button.setAttribute("aria-label",title+" "+file.name);
+      button.disabled=busy || i+offset<0 || i+offset>=files.length;
+      button.onclick=()=>move(i,offset?i+offset:null);
+      row.append(button);
+    }
+    $("list").append(row);
+  });
+}
+function move(from,to) {
+  const [file]=files.splice(from,1);
+  if(to!==null) files.splice(to,0,file);
+  update();
+  $("list").children[to??from]?.querySelector("button:enabled")?.focus();
+}
+async function load(add) {
+  busy=true; update();
+  try {
+    const result=await (add?api("add",{}):api("state"));
+    for(const f of result.files) if(!files.some(item=>item.path===f.path)) files.push(f);
+    $("dir").textContent="Save to  "+result.dir;
+    $("dir").title=result.dir;
+    message(files.some(f=>f.error)?"Remove unreadable files to continue.":"");
+  } catch(e) { message(e.message,true) }
+  finally { busy=false; update() }
+}
+$("add").onclick=()=>load(true);
+$("cancel").onclick=()=>{message("Cancelling…");api("cancel",{}).catch(e=>message(e.message,true))};
+$("reveal").onclick=()=>api("reveal",{}).catch(e=>message(e.message,true));
+$("start").onclick=async()=>{
+  busy=true; update(); message("Combining…");
+  $("start").hidden=$("reveal").hidden=true;
+  $("progress").hidden=$("cancel").hidden=false;
+  $("progress").max=files.length; $("progress").value=0;
+  const timer=setInterval(async()=>{
+    try { $("progress").value=(await api("progress")).done } catch {}
+  },350);
+  try {
+    const result=await api("start",{ids:files.map(f=>f.id),name:$("name").value,
+      bookmarks:$("bookmarks").checked,forms:$("forms").checked,
+      attach_signed:!$("signed").hidden && $("attach").checked});
+    message("Saved "+result.output);
+    $("reveal").hidden=false;
+  } catch(e) {message(e.message,true)}
+  finally {
+    clearInterval(timer); busy=false;
+    $("progress").hidden=$("cancel").hidden=true;
+    $("start").hidden=false; update();
+  }
+};
+setInterval(()=>api("ping",{}).catch(()=>message("Connection lost.",true)),5000);
+load(false);
+</script>
+</body>
+</html>

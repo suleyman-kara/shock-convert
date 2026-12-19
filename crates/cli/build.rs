@@ -13,7 +13,7 @@ fn main() {
         .set("ProductName", "Shock Convert")
         .set("CompanyName", "Suleyman Kara")
         .set("LegalCopyright", "Copyright (c) Suleyman Kara. Apache-2.0")
-        .set("FileDescription", "Shock Convert - right-click converter")
+        .set("FileDescription", "Shock Convert - Image conversion and PDF merging")
         .set("InternalName", "shock-convert")
         .set("OriginalFilename", "shock-convert.exe");
     if let Err(e) = res.compile() {

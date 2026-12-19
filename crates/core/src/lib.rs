@@ -4,6 +4,7 @@ pub mod convert;
 pub mod exif;
 pub mod format;
 pub mod output;
+pub mod pdf;
 
 pub use convert::{ConvertError, Metadata, Options, convert_file, convert_file_with};
 pub use format::Format;

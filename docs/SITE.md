@@ -12,7 +12,15 @@ npm run dev      # http://localhost:5173
 npm run build    # site/dist
 ```
 
-Metinler `site/src/i18n.ts` içinde, yalnızca İngilizce.
+Site İngilizce. Ana sayfa ve etkileşimli örnekler `site/src/App.tsx`, özellikler ve sık sorulan sorular `site/src/i18n.ts` içinde. Görüntü ve PDF örnekleri tarayıcıda dosya işlemez. PDF birleştirme 1.0.0 ve sonraki sürümlerde kullanılabilir.
+
+## Görsel kimlik
+
+Logo kaynağı `assets/icon.svg`. Site klasöründe `npm ci` ardından `npm run icons` çalıştırın. Komut 512 piksel PNG, 16–256 piksel arası on boyut içeren Windows ICO ve sitenin simgelerini üretir. Üretilen dosyaları kaynakla birlikte sürüm kontrolüne ekleyin. Uygulama pencereleri aynı SVG’yi derleme sırasında içerir.
+
+Kobalt mavisi `#2648F5` ana işlemlerde, lacivert `#101833` metinlerde, nane yeşili `#6CFFE0` koyu zeminlerde kullanılır. Site Manrope yazı tipini yerel olarak sunar. Windows pencereleri Segoe UI kullanır.
+
+Sürüm bilgisi okunamazsa uygulama 1.0.0 kurulum paketini gösterir. Yayın sonrasında `App.tsx` içindeki yedek sürümü ve indirme bağlantılarını kontrol edin.
 
 ## Alan adı
 

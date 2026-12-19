@@ -8,6 +8,7 @@
 //! Pencere kapanınca (sayfanın düzenli "buradayım" çağrıları kesilince) sunucu kendiliğinden
 //! kapanır; süren bir iş varsa iş bitene kadar bekler.
 
+pub mod combine;
 pub mod custom;
 pub mod settings;
 mod store;
@@ -300,7 +301,10 @@ fn handle(server: &Server, stream: TcpStream) -> Result<(), String> {
             .split('&')
             .any(|kv| kv == format!("t={}", server.token));
         if token_ok {
-            let page = server.app.page();
+            let page = server
+                .app
+                .page()
+                .replace("<!--icon-->", include_str!("../../../../assets/icon.svg"));
             respond(
                 &stream,
                 "200 OK",

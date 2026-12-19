@@ -152,6 +152,10 @@ jobs:
           choco install innosetup -y --no-progress
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" installer\shock-convert.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC basarisiz: $LASTEXITCODE" }
+      - name: Check upgrade from the published WinGet installer
+        if: github.repository == 'suleyman-kara/shock-convert'
+        shell: pwsh
+        run: ./.github/scripts/check-upgrade.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: shock-convert-windows
@@ -160,7 +164,7 @@ jobs:
             target/release/shock-convert.exe
 
   release:
-    needs: [version, windows]
+    needs: [version, windows, site]
     if: needs.version.outputs.kind != 'none'
     runs-on: ubuntu-latest
     permissions:

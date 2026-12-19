@@ -20,7 +20,7 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "shock-convert",
     version,
-    about = "Right-click image converter"
+    about = "Convert images and combine PDFs"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -39,6 +39,26 @@ enum Command {
     /// Used by the right-click menu: takes one file and merges concurrent calls
     #[command(hide = true)]
     ShellRun { id: String, file: PathBuf },
+    /// Combine PDF files in argument order
+    Combine {
+        #[arg(required=true,num_args=2..)]
+        files: Vec<PathBuf>,
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Omit the bookmark tree and file chapters
+        #[arg(long)]
+        no_bookmarks: bool,
+        /// Disable editable form fields
+        #[arg(long)]
+        no_forms: bool,
+        /// Embed complete signed originals as attachments (increases file size)
+        #[arg(long)]
+        attach_signed: bool,
+        #[arg(long, hide = true, conflicts_with = "output")]
+        print_url: bool,
+    },
+    #[command(hide = true)]
+    ShellCombine { file: PathBuf },
     /// Lists the available menu entries
     List,
     /// Prints the path of presets.toml, creating a commented sample if missing
@@ -120,6 +140,29 @@ fn main() {
     let code = match cli.command {
         Command::Run { id, files } => run(&id, &files),
         Command::ShellRun { id, file } => shell_run(&id, &file),
+        Command::Combine {
+            files,
+            output,
+            no_bookmarks,
+            no_forms,
+            attach_signed,
+            print_url,
+        } => {
+            if print_url {
+                std::process::exit(window(ui::combine::open(files, true)));
+            }
+            let target = output.unwrap_or_else(|| files[0].with_file_name("Combined.pdf"));
+            let options = shock_convert_core::pdf::CombineOptions {
+                bookmarks: !no_bookmarks,
+                forms: !no_forms,
+                attach_signed,
+            };
+            match shock_convert_core::pdf::combine_with(&files, &target, options, |_| true) {
+                Ok(path) => finish(&path.display().to_string(), Ok(())),
+                Err(e) => finish("", Err(e)),
+            }
+        }
+        Command::ShellCombine { file } => shell_window(&file, true),
         Command::List => {
             for e in load_entries() {
                 println!("{:<24} {}", e.id, e.label);
@@ -132,7 +175,7 @@ fn main() {
         Command::Install => finish("Shock Convert installed.", platform::install()),
         Command::Uninstall => finish("Shock Convert uninstalled.", platform::uninstall()),
         Command::Custom { files, print_url } => window(ui::custom::open(files, print_url)),
-        Command::ShellCustom { file } => shell_custom(&file),
+        Command::ShellCustom { file } => shell_window(&file, false),
         Command::Settings { print_url } => match ui::settings::open(print_url) {
             Ok(()) => 0,
             Err(e) => {
@@ -193,10 +236,10 @@ fn window(result: Result<(), String>) -> i32 {
 
 /// Çoklu seçimdeki dosyalar kuyrukta toplanır; pencere kuyruk serbest kaldıktan sonra açılır,
 /// böylece pencere açıkken yapılan yeni bir sağ tık kendi penceresini açabilir.
-fn shell_custom(file: &std::path::Path) -> i32 {
+fn shell_window(file: &std::path::Path, pdf: bool) -> i32 {
     let mut files = Vec::new();
     let collected = batch::submit(
-        "custom",
+        if pdf { "pdf-combine" } else { "custom" },
         file,
         std::time::Duration::from_millis(400),
         |batch| {
@@ -210,7 +253,11 @@ fn shell_custom(file: &std::path::Path) -> i32 {
     if files.is_empty() {
         return 0; // Takipçi: dosyamızı lider aldı.
     }
-    window(ui::custom::open(files, false))
+    if pdf {
+        window(ui::combine::open(files, false))
+    } else {
+        window(ui::custom::open(files, false))
+    }
 }
 
 /// Explorer çoklu seçimde her dosya için ayrı süreç başlatır; burada tek işe birleştirilir.
